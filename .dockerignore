@@ -1,0 +1,10 @@
+**/node_modules
+**/.next
+**/.expo
+**/dist
+**/*.tsbuildinfo
+.git
+.env*
+.osrm
+.kours-demo
+.osrm-fr

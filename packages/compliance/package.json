@@ -1,0 +1,7 @@
+{
+  "name": "@kours/compliance",
+  "version": "0.1.0",
+  "private": true,
+  "exports": "./src/compliance.ts",
+  "dependencies": { "@prisma/client": "6.19.0" }
+}

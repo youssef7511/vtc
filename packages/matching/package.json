@@ -1,0 +1,7 @@
+{
+  "name": "@kours/matching",
+  "version": "0.1.0",
+  "private": true,
+  "exports": "./src/matcher.ts",
+  "dependencies": { "@kours/compliance": "0.1.0", "@prisma/client": "6.19.0" }
+}

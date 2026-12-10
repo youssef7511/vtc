@@ -1,0 +1,7 @@
+{
+  "name": "@kours/ride-fsm",
+  "version": "0.1.0",
+  "private": true,
+  "exports": "./src/fsm.ts",
+  "dependencies": { "@prisma/client": "6.19.0" }
+}

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="koursBgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="koursEmeraldGrad" x1="120" y1="110" x2="400" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#koursBgGrad)"/>
+  <rect x="6" y="6" width="500" height="500" rx="106" stroke="#10B981" stroke-opacity="0.25" stroke-width="4"/>
+  <path d="M136 116C136 107.163 143.163 100 152 100H184C192.837 100 200 107.163 200 116V396C200 404.837 192.837 412 184 412H152C143.163 412 136 404.837 136 396V116Z" fill="#FFFFFF"/>
+  <path d="M214 250L318 112C323.5 104.5 332.5 100 342 100H382C393 100 399.5 112.5 393 121.5L288 260L214 250Z" fill="url(#koursEmeraldGrad)"/>
+  <path d="M214 256L344 256L344 222C344 211 357 205 365.5 212L424 260C430.5 265.5 430.5 275.5 424 281L365.5 329C357 336 344 330 344 319V286L278 286L354 391C360.5 400 354 412 343 412H302C292.5 412 283.5 407.5 278 400L198 288L214 256Z" fill="url(#koursEmeraldGrad)"/>
+  <line x1="168" y1="138" x2="168" y2="178" stroke="#0F172A" stroke-width="6" stroke-linecap="round"/>
+  <line x1="168" y1="236" x2="168" y2="276" stroke="#0F172A" stroke-width="6" stroke-linecap="round"/>
+  <line x1="168" y1="334" x2="168" y2="374" stroke="#0F172A" stroke-width="6" stroke-linecap="round"/>
+</svg>

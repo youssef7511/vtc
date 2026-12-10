@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Kours Chauffeur",
+    "slug": "kours-chauffeur",
+    "scheme": "kours-fr-driver",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "ios": { "bundleIdentifier": "fr.kours.driver" },
+    "android": { "package": "fr.kours.driver" },
+    "plugins": [
+      ["expo-splash-screen", { "image": "./assets/icon.png", "imageWidth": 120, "backgroundColor": "#F3F7F3", "resizeMode": "contain" }],
+      ["expo-location", {
+        "locationWhenInUsePermission": "Kours affiche votre position lorsque vous choisissez de la partager.",
+        "locationAlwaysAndWhenInUsePermission": "Kours partage votre position pendant votre disponibilité ou une course, même si l’écran est verrouillé.",
+        "isIosBackgroundLocationEnabled": true,
+        "isAndroidBackgroundLocationEnabled": true,
+        "isAndroidForegroundServiceEnabled": true
+      }],
+      "expo-secure-store"
+    ]
+  }
+}

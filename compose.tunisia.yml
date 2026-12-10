@@ -1,0 +1,66 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: kours_tunisia
+      POSTGRES_USER: kours
+      POSTGRES_PASSWORD: ${KOURS_DB_PASSWORD:?Set KOURS_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5548:5432"
+    volumes:
+      - tunisia_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kours -d kours_tunisia"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:6381:6379"
+    volumes:
+      - tunisia_redis:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  worker:
+    profiles: [worker]
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile.tunisia
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      KOURS_DATABASE_HOST: db
+      KOURS_DATABASE_PORT: "5432"
+      KOURS_REDIS_URL: redis://redis:6379
+      KOURS_LIVE_CHANNEL: ${KOURS_LIVE_CHANNEL:-kours:tn:live}
+      KOURS_INACTIVITY_POLICY_ENABLED: ${KOURS_INACTIVITY_POLICY_ENABLED:-0}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "--import", "tsx", "apps/worker/src/tunisia.ts", "--check"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+  routing:
+    image: ghcr.io/project-osrm/osrm-backend:v6.0.0
+    profiles: [routing]
+    command: ["osrm-routed", "--algorithm", "mld", "--threads", "4", "/data/tunisia.osrm"]
+    ports:
+      - "127.0.0.1:5500:5000"
+    volumes:
+      - ./.osrm:/data
+    restart: unless-stopped
+volumes:
+  tunisia_pg:
+  tunisia_redis:

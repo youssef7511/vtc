@@ -1,0 +1,489 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+enum UserRole {
+  PASSENGER
+  DRIVER
+  ADMIN
+}
+
+enum VehicleCategory {
+  ECO
+  BERLINE
+  VAN
+}
+
+enum DriverStatus {
+  PENDING_KYC
+  ACTIVE
+  PENDING_ANNUAL_REVIEW
+  SUSPENDED_EXPIRED_DOCS
+  SUSPENDED_MANUAL
+}
+
+enum DriverAvailability {
+  OFFLINE
+  ONLINE
+  BUSY
+}
+
+enum VatRegime {
+  FRANCHISE_BASE
+  ASSUJETTI_10
+}
+
+enum DocumentType {
+  CARTE_VTC
+  PERMIS_CONDUIRE
+  ATTESTATION_EVTC
+  ASSURANCE_RC_CIRCULATION
+  ASSURANCE_RC_PRO
+  CARTE_GRISE
+  CONTROLE_TECHNIQUE
+  KBIS_SIRENE
+}
+
+enum DocumentStatus {
+  UPLOADED
+  OCR_DONE
+  OCR_FLAGGED
+  VALIDATED
+  REJECTED
+  EXPIRED
+}
+
+enum RideStatus {
+  DRAFT
+  PREAUTH_PENDING
+  PAYMENT_FAILED
+  SEARCHING
+  NO_DRIVER_FOUND
+  ACCEPTED
+  DRIVER_EN_ROUTE
+  DRIVER_ARRIVED
+  IN_PROGRESS
+  COMPLETED
+  PAID
+  CANCELLED_BY_PASSENGER
+  CANCELLED_BY_DRIVER
+  CANCELLED_BY_ADMIN
+}
+
+enum RideOfferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  CANCELLED
+}
+
+enum ReminderChannel {
+  PUSH
+  EMAIL
+  SMS
+}
+
+enum InvoiceType {
+  CLIENT_RECEIPT
+  DRIVER_COMMISSION
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  phone        String?
+  passwordHash String
+  firstName    String
+  lastName     String
+  role         UserRole  @default(PASSENGER)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  driverProfile  DriverProfile?
+  passengerRides Ride[]         @relation("PassengerRides")
+  auditLogs      AuditLog[]     @relation("AdminAuditLogs")
+}
+
+model DriverProfile {
+  id                   String             @id @default(cuid())
+  userId               String             @unique
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status               DriverStatus       @default(PENDING_KYC)
+  availability         DriverAvailability @default(OFFLINE)
+  vatRegime            VatRegime          @default(FRANCHISE_BASE)
+  stripeAccountId      String?            @unique
+  stripeOnboardingDone Boolean            @default(false)
+  suspendAfterRide     Boolean            @default(false)
+  suspensionReason     String?
+  suspendedAt          DateTime?
+  registeredAt         DateTime           @default(now())
+  lastAnnualAuditAt    DateTime?
+  nextAnnualAuditDueAt DateTime?
+  lastLocation         Unsupported("geometry(Point, 4326)")?
+  lastLocationAt       DateTime?
+  ratingAvg            Float              @default(5.0)
+  ratingCount          Int                @default(0)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  vehicles     Vehicle[]
+  documents    DriverDocument[]
+  annualAudits AnnualAudit[]
+  kycReminders KycReminder[]
+  driverRides  Ride[]           @relation("DriverRides")
+  rideOffers   RideOffer[]
+
+  @@index([status, availability, lastLocationAt])
+  @@index([lastLocation], type: Gist)
+}
+
+model Vehicle {
+  id        String          @id @default(cuid())
+  driverId  String
+  driver    DriverProfile   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  category  VehicleCategory @default(ECO)
+  make      String
+  model     String
+  plate     String          @unique
+  year      Int
+  isActive  Boolean         @default(true)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  rides Ride[]
+}
+
+model DriverDocument {
+  id               String         @id @default(cuid())
+  driverId         String
+  driver           DriverProfile  @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  type             DocumentType
+  status           DocumentStatus @default(UPLOADED)
+  s3Key            String
+  fileSha256       String
+  expiresAt        DateTime?
+  ocrExtractedData Json?
+  ocrConfidence    Float?
+  ocrFlags         Json?
+  rejectionReason  String?
+  validatedById    String?
+  validatedAt      DateTime?
+  isCurrent        Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([driverId, type, isCurrent])
+  @@index([expiresAt])
+}
+
+model AnnualAudit {
+  id          String        @id @default(cuid())
+  driverId    String
+  driver      DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  auditYear   Int
+  dueAt       DateTime
+  completedAt DateTime?
+  notes       String?
+  createdAt   DateTime      @default(now())
+
+  @@unique([driverId, auditYear])
+}
+
+model KycReminder {
+  id         String          @id @default(cuid())
+  driverId   String
+  driver     DriverProfile   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  daysLeft   Int
+  targetDate DateTime        @db.Date
+  channel    ReminderChannel
+  sentAt     DateTime        @default(now())
+
+  @@unique([driverId, daysLeft, targetDate, channel])
+}
+
+model PricingRule {
+  id                      String          @id @default(cuid())
+  zoneCode                String          @default("FR_DEFAULT")
+  category                VehicleCategory
+  isActive                Boolean         @default(true)
+  baseFareCents           Int
+  perKmCents              Int
+  perMinCents             Int
+  minFareCents            Int
+  waitingMinCents         Int             @default(35)
+  freeWaitingMinutes      Int             @default(3)
+  cancellationFeeCents    Int             @default(500)
+  commissionRate          Float
+  bookingFeeHTCents       Int
+  maxSurge                Float
+  driverMinNetFareCents   Int
+  driverMinNetPerKmCents  Int
+  driverMinNetPerMinCents Int
+  transportVatRate        Float           @default(0.10)
+  platformVatRate         Float           @default(0.20)
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+
+  @@unique([zoneCode, category])
+}
+
+model Ride {
+  id                      String          @id @default(cuid())
+  passengerId             String
+  passenger               User            @relation("PassengerRides", fields: [passengerId], references: [id])
+  driverId                String?
+  driver                  DriverProfile?  @relation("DriverRides", fields: [driverId], references: [id])
+  vehicleId               String?
+  vehicle                 Vehicle?        @relation(fields: [vehicleId], references: [id])
+  category                VehicleCategory
+  status                  RideStatus      @default(DRAFT)
+  pinCode                 String
+
+  pickupAddress           String
+  pickupLat               Float
+  pickupLng               Float
+  dropoffAddress          String
+  dropoffLat              Float
+  dropoffLng              Float
+  distanceKm              Float
+  durationMin             Int
+  surgeMultiplier         Float           @default(1.0)
+
+  transportTTCCents       Int
+  transportHTCents        Int
+  transportVatAmountCents Int
+  commissionHTCents       Int
+  bookingFeeHTCents       Int
+  platformVatAmountCents  Int
+  platformTotalTTCCents   Int
+  platformSubsidyCents    Int             @default(0)
+  clientTotalTTCCents     Int
+  driverNetEarningsCents  Int
+  stripeFeeCents          Int?
+
+  stripePaymentIntentId   String?         @unique
+  stripeChargeId          String?
+  stripeTransferId        String?
+
+  orderNumber             String?         @unique
+  orderIssuedAt           DateTime?
+
+  acceptedAt              DateTime?
+  startedAt               DateTime?
+  completedAt             DateTime?
+  paidAt                  DateTime?
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+
+  events   RideEvent[]
+  offers   RideOffer[]
+  invoices Invoice[]
+
+  @@index([status, createdAt])
+  @@index([passengerId, createdAt])
+  @@index([driverId, status])
+}
+
+model RideOffer {
+  id          String          @id @default(cuid())
+  rideId      String
+  ride        Ride            @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  driverId    String
+  driver      DriverProfile   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  status      RideOfferStatus @default(PENDING)
+  distanceM   Int
+  expiresAt   DateTime
+  respondedAt DateTime?
+  createdAt   DateTime        @default(now())
+
+  @@unique([rideId, driverId])
+  @@index([driverId, status])
+}
+
+model RideEvent {
+  id        String      @id @default(cuid())
+  rideId    String
+  ride      Ride        @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  fromState RideStatus?
+  toState   RideStatus
+  actorId   String?
+  payload   Json?
+  createdAt DateTime    @default(now())
+
+  @@index([rideId, createdAt])
+}
+
+model Invoice {
+  id            String      @id @default(cuid())
+  rideId        String
+  ride          Ride        @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  type          InvoiceType
+  invoiceNumber String      @unique
+  s3Key         String
+  issuedAt      DateTime    @default(now())
+}
+
+model StripeWebhookEvent {
+  id          String   @id
+  eventType   String
+  processedAt DateTime @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  admin      User     @relation("AdminAuditLogs", fields: [adminId], references: [id])
+  action     String
+  targetType String
+  targetId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+}
+
+enum TunisiaPaymentMethod {
+  CASH
+  CARD
+  D17
+}
+
+enum TunisiaVehicleClass {
+  CLASSIC
+  VAN
+}
+
+model TunisiaAccount {
+  id           String @id @default(uuid())
+  email        String @unique
+  name         String
+  passwordHash String
+  role         UserRole
+  createdAt    DateTime @default(now())
+  disabledAt   DateTime?
+  permitRef    String?
+  vehicle      String?
+  plate        String?
+  vehicleClass TunisiaVehicleClass @default(CLASSIC)
+  approvedAt   DateTime?
+  online       Boolean @default(false)
+  latitude     Float?
+  longitude    Float?
+  accuracyM    Float?
+  locationAt   DateTime?
+  acceptedPayments TunisiaPaymentMethod[] @default([])
+  lastDriverActivityAt DateTime?
+  inactivitySuspendedUntil DateTime?
+  sessions     TunisiaSession[]
+  riderTrips   TunisiaTrip[] @relation("TunisiaRider")
+  driverTrips  TunisiaTrip[] @relation("TunisiaDriver")
+  declines     TunisiaDecline[]
+  actions      TunisiaEvent[]
+  @@index([role, online, locationAt])
+}
+
+model TunisiaSession {
+  tokenHash String @id
+  accountId String
+  account   TunisiaAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+model TunisiaAuthLimit {
+  id      String @id
+  count   Int
+  resetAt DateTime
+  @@index([resetAt])
+}
+
+model TunisiaTrip {
+  id          String @id @default(uuid())
+  requestId   String
+  riderId     String
+  rider       TunisiaAccount @relation("TunisiaRider", fields: [riderId], references: [id])
+  driverId    String?
+  driver      TunisiaAccount? @relation("TunisiaDriver", fields: [driverId], references: [id])
+  status      RideStatus @default(SEARCHING)
+  vehicleClass TunisiaVehicleClass @default(CLASSIC)
+  pickup      String
+  pickupLat   Float
+  pickupLng   Float
+  dropoff     String
+  dropoffLat  Float
+  dropoffLng  Float
+  pin         String
+  pinAttempts Int @default(0)
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  completedAt DateTime?
+  events      TunisiaEvent[]
+  declines    TunisiaDecline[]
+  payment     TunisiaPayment?
+  @@unique([riderId, requestId])
+  @@index([status, expiresAt])
+  @@index([driverId, status])
+  @@index([status, completedAt, id])
+}
+
+model TunisiaDecline {
+  tripId    String
+  trip      TunisiaTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  driverId  String
+  driver    TunisiaAccount @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  @@id([tripId, driverId])
+}
+
+model TunisiaEvent {
+  id        String @id @default(uuid())
+  tripId    String?
+  trip      TunisiaTrip? @relation(fields: [tripId], references: [id])
+  actorId   String?
+  actor     TunisiaAccount? @relation(fields: [actorId], references: [id])
+  action    String
+  detail    String?
+  createdAt DateTime @default(now())
+  @@index([tripId, createdAt])
+}
+
+model TunisiaSettings {
+  id       Int @id
+  paused   Boolean @default(false)
+  revision Int @default(0)
+  passengerLocationEnabled Boolean @default(true)
+}
+
+model TunisiaPayment {
+  tripId       String @id
+  trip         TunisiaTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  method       TunisiaPaymentMethod
+  currency     String @default("TND")
+  status       String @default("AWAITING_FARE")
+  amountMillimes Int?
+  commissionBps Int?
+  commissionMillimes Int?
+  fareVersion Int @default(0)
+  updatedAt    DateTime @updatedAt
+}
+
+model TunisiaContact {
+  id          String @id @default(uuid())
+  name        String
+  email       String
+  subject     String
+  message     String
+  createdAt   DateTime @default(now())
+  readAt      DateTime?
+  @@index([readAt, createdAt])
+}

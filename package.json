@@ -1,0 +1,37 @@
+{
+  "name": "kours-monorepo",
+  "private": true,
+  "engines": { "node": ">=24" },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "fr:dev": "node --env-file=.env.fr scripts/tunisia-web.mjs dev",
+    "fr:build": "node --env-file=.env.fr scripts/tunisia-web.mjs build",
+    "fr:start": "node --env-file=.env.fr scripts/tunisia-web.mjs start",
+    "fr:worker": "node --env-file=.env.fr --import tsx apps/worker/src/france.ts",
+    "fr:worker:check": "node --env-file=.env.fr --import tsx apps/worker/src/france.ts --check",
+    "fr:admin": "node --env-file=.env.fr --import tsx packages/db/france/admin.ts",
+    "fr:seed": "node --env-file=.env.fr --import tsx packages/db/france/seed.ts",
+    "fr:migrate": "node --env-file=.env.fr scripts/france-migrate.mjs",
+    "dev": "npm run fr:dev",
+    "build": "npm run fr:build",
+    "start": "npm run fr:start",
+    "typecheck": "npm run typecheck --workspace @kours/web",
+    "postinstall": "npm run db:generate",
+    "test": "vitest run",
+    "db:generate": "prisma generate --schema=packages/db/france/schema.prisma",
+    "db:migrate": "npm run fr:migrate",
+    "db:seed": "npm run fr:seed"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.0"
+  },
+  "devDependencies": {
+    "prisma": "6.19.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.0"
+  }
+}

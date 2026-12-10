@@ -1,0 +1,17 @@
+kours.fr, www.kours.fr {
+    encode gzip zstd
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+
+    @ws {
+        path /socket.io/*
+    }
+    reverse_proxy @ws ws:4000
+
+    reverse_proxy web:3000
+}

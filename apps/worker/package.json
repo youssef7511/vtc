@@ -1,0 +1,13 @@
+{
+  "name": "@kours/worker",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit --strict --skipLibCheck --esModuleInterop --target ES2022 --module commonjs --moduleResolution node --types node src/tunisia.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.0",
+    "bullmq": "5.81.6",
+    "ioredis": "5.11.1"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "@kours/pricing",
+  "version": "0.1.0",
+  "private": true,
+  "exports": "./src/computePrice.ts"
+}

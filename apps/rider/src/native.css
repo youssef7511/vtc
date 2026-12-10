@@ -1,0 +1,13 @@
+.kours-native {
+  padding: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))
+    max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px))
+    max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))
+    max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+}
+.kours-native .tn-space-drawer {
+  padding-top: max(22px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  padding-bottom: max(22px, env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+.kours-native .tn-map-dialog {
+  max-height: calc(100dvh - 24px - max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) - max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)));
+}
