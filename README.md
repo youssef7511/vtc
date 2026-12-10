@@ -8,7 +8,7 @@ Créer `.env.fr` à partir de `.env.fr.example` si nécessaire. Définir les mot
 
 ```powershell
 npm ci
-docker compose --env-file .env.fr -f compose.france.yml up -d --wait db redis
+docker compose --env-file .env.fr -f compose.france.yml up -d --build --wait db redis
 npm run fr:migrate
 npm run fr:admin
 npm run fr:seed
@@ -23,8 +23,32 @@ Les comptes de test utilisent `KOURS_TEST_PASSWORD`. Adresses passager et chauff
 
 - Le département du point de départ désigne l’exploitant. Les deux adresses doivent être en Île-de-France. Le justificatif de réservation conserve les coordonnées et identifiants du vendeur au moment de la demande.
 - Le Super Admin crée les exploitants, leur attribue des départements et rattache les chauffeurs. Chaque exploitant accède à ses courses et à son rapport. Les deux taux contractuels restent facultatifs pendant le pilote et ne déclenchent aucun prélèvement.
+- Les offres chauffeur affichent des zones approximatives. Les adresses précises et le justificatif sont accessibles au chauffeur après acceptation. Désactiver un exploitant révoque ses sessions.
 - Les montants de test sont saisis après la course. Le rapport conserve les centimes EUR, le détail HT et TVA selon le régime enregistré, et les dates en heure de Paris. Activer `KOURS_VTC_TEST_MODE=1` uniquement dans un environnement de test. La tarification kilométrique et les encaissements réels relèvent d’une phase ultérieure.
-- Les contours administratifs proviennent d’[Etalab](https://etalab-datasets.geo.data.gouv.fr/contours-administratifs/). Le routeur OSRM lit un extrait [Île-de-France](https://download.geofabrik.de/europe/france/ile-de-france/) préparé en mode MLD dans `.osrm-fr`. Démarrer avec `docker compose --env-file .env.fr -f compose.france.yml --profile routing up -d routing`. Si `KOURS_IGN_ROUTING_ENABLED=1`, le service d’itinéraire de la Géoplateforme peut servir de repli quand OSRM est indisponible.
+- Les contours administratifs proviennent d’[Etalab](https://etalab-datasets.geo.data.gouv.fr/contours-administratifs/). Le routeur lit un extrait [Île-de-France](https://download.geofabrik.de/europe/france/ile-de-france/) au format MLD d’OSRM 26.11.0. Si `KOURS_IGN_ROUTING_ENABLED=1`, le service d’itinéraire de la Géoplateforme peut servir de repli quand OSRM est indisponible.
+
+## Mise à niveau PostGIS et OSRM
+
+PostGIS 3.7 distribue le géocodeur TIGER des États-Unis séparément. Les deux bases pilotes contenaient uniquement les données TIGER d’origine, vérifiées contre `template_postgis`. Pour restaurer leurs archives sur cette image, éditer la liste de `pg_restore --list` pour écarter l’extension `postgis_tiger_geocoder`, son commentaire et les objets des schémas `tiger` et `tiger_data`, puis fournir cette liste avec `--use-list`. Conserver les archives complètes.
+
+Pour une installation existante sur PostGIS 3.4, arrêter le web et le worker pendant la bascule. Effectuer un `pg_dump -Fc` de `kours_fr_vtc` et conserver l’archive hors du dépôt. Restaurer avec `pg_restore --exit-on-error --single-transaction` dans une base vide de même nom créée depuis `template0` sur le nouveau volume `kours-fr-vtc_fr_pg_debian13`. Comparer les tables et vérifier un calcul PostGIS avant de redémarrer le pilote. Le volume historique `kours-fr-vtc_fr_pg` reste disponible pour un retour à l’ancienne image tant qu’aucune écriture utile n’a été faite dans le nouveau volume.
+
+Préparer le graphe à partir d’un extrait PBF, puis démarrer le routeur.
+
+```powershell
+./scripts/rebuild-osrm.ps1 -InputPbf .osrm-fr/ile-de-france.osm.pbf
+docker compose --env-file .env.fr -f compose.france.yml --profile routing up -d --build routing
+```
+
+Le graphe est écrit dans `.osrm-fr/v26.11.0`. Pour le rafraîchir, produire le nouvel extrait dans un dossier séparé, le vérifier puis basculer le montage. Les images PostGIS et OSRM utilisent une base Debian 13 épinglée et appliquent les mises à jour système à la construction. Utiliser `docker compose --env-file .env.fr -f compose.france.yml --profile routing build --no-cache db routing` pour récupérer de nouveaux correctifs.
+
+Le Dockerfile PostGIS recompile le paquet Debian `libxml2` avec le correctif de sécurité de Canonical pour `CVE-2026-6653`. Le paquet local porte le suffixe `+kours1` et conserve le nom de bibliothèque `libxml2.so.2` attendu par PostgreSQL et PostGIS. Revenir au paquet Debian standard une fois le correctif disponible dans Trixie. [Suivi Debian](https://security-tracker.debian.org/tracker/CVE-2026-6653) · [Avis Canonical](https://ubuntu.com/security/CVE-2026-6653)
+
+Le scan Debian brut peut encore signaler cette CVE, car il consulte le suivi du paquet officiel Trixie. Le document OpenVEX indique le correctif pour la version exacte du paquet recompilé sur AMD64.
+
+```powershell
+trivy image --vex infra/postgis/trivy.openvex.json kours-postgis:16-debian13
+```
 
 ## Préparation Android
 
@@ -35,6 +59,12 @@ Le passager utilise Capacitor et le chauffeur utilise le client de développemen
 - Pour le test USB local, exposer le serveur via `adb reverse tcp:3000 tcp:3000` et Metro via `adb reverse tcp:8081 tcp:8081`. Les IP de développement sont `127.0.0.1`. Préparer et signer les apps iOS sur macOS.
 
 Le précédent mode VTC Tunisien est documenté dans [l’archive](docs/archive-tunisia-vtc.md).
+
+## Configuration de sécurité
+
+Utiliser `compose.france.yml` pour le pilote. L’ancienne pile `docker-compose.yml` demande le profil `legacy` et des secrets explicites. Ses services de données restent sur le réseau Docker. Le WebSocket archivé demande une activation explicite et vérifie le compte et l’affectation à la course.
+
+Pour l’hébergement, configurer `KOURS_SITE_ORIGIN` avec l’origine HTTPS publique. Activer `KOURS_TRUST_PROXY_IP=1` uniquement si le proxy remplace `X-Real-IP` par l’adresse cliente vérifiée et si l’application est joignable seulement par ce proxy. Les plafonds de connexion par e-mail et pour l’ensemble du service s’appliquent aussi au test local.
 
 ## Image d’accueil
 

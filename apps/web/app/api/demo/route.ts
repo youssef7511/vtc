@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { places, type DemoAction, type PlaceId } from "@/lib/demo/model";
 import { DemoError, demoEnabled, demoSnapshot } from "@/lib/demo/session";
+import { PayloadTooLargeError, readBoundedJson } from "@/lib/tn/request-limits";
 
 export const runtime = "nodejs";
 
@@ -32,13 +33,14 @@ export async function POST(request: Request) {
     return Response.json({ error: "Requête de démonstration invalide." }, { status: 403, headers });
   }
 
-  const parsed = schema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Action invalide." }, { status: 400, headers });
-
   try {
+    const parsed = schema.safeParse(await readBoundedJson(request, 8192));
+    if (!parsed.success) return Response.json({ error: "Action invalide." }, { status: 400, headers });
     return Response.json(demoSnapshot(parsed.data), { headers });
   } catch (error) {
     if (error instanceof DemoError) return Response.json({ error: error.message }, { status: error.status, headers });
+    if (error instanceof PayloadTooLargeError) return new Response(null, { status: 413, headers });
+    if (error instanceof SyntaxError) return Response.json({ error: "Action invalide." }, { status: 400, headers });
     throw error;
   }
 }

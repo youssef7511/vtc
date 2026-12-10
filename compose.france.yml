@@ -1,20 +1,22 @@
 name: kours-fr-vtc
 services:
   db:
-    image: postgis/postgis:16-3.4
+    image: kours-postgis:16-debian13
+    build: ./infra/postgis
     environment:
       POSTGRES_USER: kours_fr
       POSTGRES_PASSWORD: ${KOURS_FR_DB_PASSWORD:?Set KOURS_FR_DB_PASSWORD}
       POSTGRES_DB: kours_fr_vtc
     ports: ["127.0.0.1:5547:5432"]
-    volumes: [fr_pg:/var/lib/postgresql/data]
+    volumes: [fr_pg_debian13:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U kours_fr -d kours_fr_vtc"]
       interval: 3s
       timeout: 3s
       retries: 20
   redis:
-    image: redis:7-alpine
+    image: kours-fr-redis:7.4-alpine3.22
+    build: ./infra/redis
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     ports: ["127.0.0.1:6380:6379"]
     volumes: [fr_redis:/data]
@@ -24,11 +26,22 @@ services:
       timeout: 3s
       retries: 10
   routing:
-    image: ghcr.io/project-osrm/osrm-backend:v6.0.0
+    image: kours-osrm:26.11.0-debian13
+    build: ./infra/osrm
     profiles: ["routing"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     command: ["osrm-routed", "--algorithm", "mld", "--threads", "2", "/data/ile-de-france.osrm"]
     ports: ["127.0.0.1:5501:5000"]
-    volumes: ["./.osrm-fr:/data:ro"]
+    volumes:
+      - type: bind
+        source: ./.osrm-fr/v26.11.0
+        target: /data
+        read_only: true
+        bind:
+          create_host_path: false
 volumes:
-  fr_pg:
+  fr_pg_debian13:
   fr_redis:

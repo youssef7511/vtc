@@ -1,7 +1,9 @@
 {
   "name": "kours-monorepo",
   "private": true,
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -20,18 +22,26 @@
     "start": "npm run fr:start",
     "typecheck": "npm run typecheck --workspace @kours/web",
     "postinstall": "npm run db:generate",
-    "test": "vitest run",
+    "test": "node --import tsx --test \"apps/**/*.test.ts\" \"packages/**/*.test.ts\"",
     "db:generate": "prisma generate --schema=packages/db/france/schema.prisma",
     "db:migrate": "npm run fr:migrate",
     "db:seed": "npm run fr:seed"
   },
   "dependencies": {
-    "@prisma/client": "6.19.0"
+    "@prisma/client": "6.19.3"
   },
   "devDependencies": {
-    "prisma": "6.19.0",
+    "prisma": "6.19.3",
     "tsx": "^4.19.0",
-    "typescript": "^5.7.0",
-    "vitest": "^2.1.0"
+    "typescript": "^5.7.0"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "minimatch": "11.0.12",
+    "tar": "8.1.7",
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.6"
+    }
   }
 }

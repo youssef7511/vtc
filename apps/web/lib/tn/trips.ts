@@ -73,10 +73,12 @@ function presentTrip(trip: LoadedTrip, account: VtcAccount, now: number, offer =
   const driver = trip.driver;
   const fresh = driverLocationEnabled && assigned(trip.status) && driver?.locationAt && now - driver.locationAt.getTime() <= locationTtl;
   const proof = trip.bookingProof as unknown as BookingProof;
+  const pickup = { lat: trip.pickupLat, lng: trip.pickupLng, name: trip.pickup };
+  const dropoff = { lat: trip.dropoffLat, lng: trip.dropoffLng, name: trip.dropoff };
   return {
     id: trip.id, status: trip.status, vehicleClass: trip.vehicleClass,
-    pickup: { lat: trip.pickupLat, lng: trip.pickupLng, name: trip.pickup },
-    dropoff: { lat: trip.dropoffLat, lng: trip.dropoffLng, name: trip.dropoff },
+    pickup: offer ? offerZone(pickup, "Zone de départ") : pickup,
+    dropoff: offer ? offerZone(dropoff, "Zone d’arrivée") : dropoff,
     createdAt: trip.createdAt.toISOString(), expiresAt: trip.expiresAt.toISOString(),
     pin: account.id === trip.riderId && assigned(trip.status) && trip.status !== "IN_PROGRESS" ? trip.pin : undefined,
     rider: offer ? undefined : trip.rider.name,
@@ -94,6 +96,10 @@ function presentTrip(trip: LoadedTrip, account: VtcAccount, now: number, offer =
     } : undefined,
     events: offer ? [] : trip.events.map((event) => ({ action: event.action, at: event.createdAt.toISOString() })),
   };
+}
+
+function offerZone({ lat, lng }: { lat: number; lng: number }, name: string) {
+  return { lat: Math.round(lat * 100) / 100, lng: Math.round(lng * 100) / 100, name };
 }
 
 function eligible(account: VtcAccount, now: number, method?: PaymentMode) {

@@ -56,7 +56,10 @@ export async function POST(request: NextRequest) {
           : await tx.vtcOperator.create({ data: values });
         await tx.vtcTerritory.deleteMany({ where: { operatorId: operator.id } });
         await tx.vtcTerritory.createMany({ data: [...new Set(departments)].map((code) => ({ operatorId: operator.id, code })) });
-        if (!operator.enabled) await tx.vtcAccount.updateMany({ where: { operatorId: operator.id, role: "DRIVER" }, data: { online: false } });
+        if (!operator.enabled) {
+          await tx.vtcAccount.updateMany({ where: { operatorId: operator.id, role: "DRIVER" }, data: { online: false } });
+          await tx.vtcSession.deleteMany({ where: { account: { operatorId: operator.id, role: "OPERATOR" } } });
+        }
       });
     } else if (command.action === "createLogin") {
       const { name, email, password, operatorId } = command;

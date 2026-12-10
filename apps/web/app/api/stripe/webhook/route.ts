@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { PrismaClient, RideStatus } from "@prisma/client";
 import { getStripe, transferDriverNetEarnings } from "@/lib/stripe";
+import { PayloadTooLargeError, readBoundedText } from "@/lib/tn/request-limits";
 
 const prisma = new PrismaClient();
 
 export async function POST(req: NextRequest) {
-  const rawBody = await req.text();
+  if (process.env.KOURS_ENABLE_LEGACY_FRANCE !== "1") return new NextResponse(null, { status: 404 });
   const signature = req.headers.get("stripe-signature");
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
@@ -16,8 +17,10 @@ export async function POST(req: NextRequest) {
 
   let event: Stripe.Event;
   try {
+    const rawBody = await readBoundedText(req, 256_000);
     event = getStripe().webhooks.constructEvent(rawBody, signature, webhookSecret);
-  } catch {
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) return new NextResponse(null, { status: 413 });
     return NextResponse.json({ error: "INVALID_SIGNATURE" }, { status: 400 });
   }
 

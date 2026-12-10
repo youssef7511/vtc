@@ -56,7 +56,7 @@ export class DemoError extends Error {
 }
 
 export function demoEnabled() {
-  return process.env.KOURS_DEMO === "1";
+  return process.env.NODE_ENV !== "production" && process.env.KOURS_DEMO === "1";
 }
 
 function transition(ride: StoredRide, status: DemoRideStatus, now: number) {

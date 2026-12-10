@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "cross-env KOURS_DEMO=1 next dev --hostname 127.0.0.1",
+    "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
-    "start": "cross-env KOURS_DEMO=1 next start --hostname 127.0.0.1",
+    "start": "next start --hostname 127.0.0.1",
     "start:tn": "next start --hostname 127.0.0.1",
     "typecheck": "next typegen && tsc --noEmit"
   },
@@ -15,8 +15,7 @@
     "@googlemaps/js-api-loader": "2.1.3",
     "@kours/pricing": "0.1.0",
     "@kours/ride-fsm": "0.1.0",
-    "@prisma/client": "6.19.0",
-    "cross-env": "^10.1.0",
+    "@prisma/client": "6.19.3",
     "ioredis": "5.11.1",
     "jose": "^6.2.0",
     "lucide-react": "^1.83.0",
@@ -25,7 +24,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "stripe": "17.7.0",
-    "zod": "^3.25.76"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -1,12 +1,17 @@
 import { PrismaClient } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { nativeOrigin } from "./origins";
+import { PayloadTooLargeError, readBoundedJson, trustedClientIp } from "./request-limits";
 
 const globalDb = globalThis as typeof globalThis & { koursVtcDb?: PrismaClient };
 export const db = globalDb.koursVtcDb ??= new PrismaClient();
 export const cookieName = "kours_fr_vtc_session";
 export const nonceHash = (value: string) => createHash("sha256").update(value).digest("hex");
+
+export function checkInvite(candidate: string | undefined, expected: string) {
+  return timingSafeEqual(Buffer.from(nonceHash(candidate ?? ""), "hex"), Buffer.from(nonceHash(expected), "hex"));
+}
 
 export class RequestError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -35,14 +40,12 @@ export async function requestJson(request: NextRequest) {
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
     throw new RequestError(415, "Format JSON requis.");
   }
-  if (Number(request.headers.get("content-length")) > 8192) throw new RequestError(413, "Requête trop volumineuse.");
-  const text = await request.text();
-  if (text.length > 8192) throw new RequestError(413, "Requête trop volumineuse.");
-  return JSON.parse(text) as unknown;
+  return readBoundedJson(request, 8192);
 }
 
 export function handleError(error: unknown) {
   if (error instanceof RequestError) return reply({ error: error.message }, error.status);
+  if (error instanceof PayloadTooLargeError) return reply({ error: "Requête trop volumineuse." }, 413);
   if (error instanceof SyntaxError) return reply({ error: "Requête invalide." }, 400);
   console.error("Kours Vtc request failed", error instanceof Error ? error.name : "Unknown");
   return reply({ error: "Le service est momentanément indisponible." }, 503);
@@ -60,6 +63,13 @@ export async function consumeLimit(key: string, maximum: number, minutes: number
   if (limit.count > maximum) throw new RequestError(429, "Trop de demandes. Réessayez dans quelques minutes.");
 }
 
+export async function limitSessionAttempts(request: Request, email: string) {
+  const ip = trustedClientIp(request, process.env.KOURS_TRUST_PROXY_IP === "1");
+  await consumeLimit("session:global", 600, 1);
+  if (ip) await consumeLimit(`session:ip:${nonceHash(ip)}`, 60, 5);
+  await consumeLimit(nonceHash(email), 12, 15);
+}
+
 export function requestToken(request: NextRequest) {
   const bearer = request.headers.get("authorization")?.match(/^Bearer ([a-zA-Z0-9_-]{43})$/)?.[1];
   const token = bearer || request.cookies.get(cookieName)?.value;
@@ -71,10 +81,12 @@ export async function requireAccount(request: NextRequest) {
   if (!token) throw new RequestError(401, "Connectez-vous pour continuer.");
   const session = await db.vtcSession.findUnique({
     where: { tokenHash: nonceHash(token) },
-    include: { account: true },
+    include: { account: { include: { operator: { select: { enabled: true } } } } },
   });
   if (!session || session.expiresAt <= new Date() || session.account.disabledAt) {
     throw new RequestError(401, "Votre session a expiré.");
   }
-  return session.account;
+  const { operator, ...account } = session.account;
+  if (account.role === "OPERATOR" && !operator?.enabled) throw new RequestError(403, "L’accès de cet exploitant est désactivé.");
+  return account;
 }

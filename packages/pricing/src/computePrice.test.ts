@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
 import { computePrice, PricingRule } from "./computePrice";
 
 const ECO_RULE: PricingRule = {
@@ -19,17 +20,17 @@ const ECO_RULE: PricingRule = {
 describe("computePrice – Kours", () => {
   it("applique le tarif minimum ECO et vérifie l'invariant comptable au centime", () => {
     const res = computePrice(ECO_RULE, 1, 3, 1);
-    expect(res.transportTTCCents).toBe(700);
-    expect(res.clientTotalTTCCents).toBe(
+    assert.equal(res.transportTTCCents, 700);
+    assert.equal(res.clientTotalTTCCents,
       res.driverNetEarningsCents + res.platformTotalTTCCents,
     );
-    expect(res.driverNetEarningsCents).toBeGreaterThanOrEqual(650);
+    assert.ok(res.driverNetEarningsCents >= 650);
   });
 
   it("calcule correctement une course standard de 10 km et 20 min", () => {
     const res = computePrice(ECO_RULE, 10, 20, 1);
-    expect(res.transportTTCCents).toBe(1380);
-    expect(res.clientTotalTTCCents).toBe(
+    assert.equal(res.transportTTCCents, 1380);
+    assert.equal(res.clientTotalTTCCents,
       res.driverNetEarningsCents + res.platformTotalTTCCents,
     );
   });
@@ -37,7 +38,7 @@ describe("computePrice – Kours", () => {
   it("plafonne la majoration dynamique à maxSurge", () => {
     const withOverSurge = computePrice(ECO_RULE, 8, 15, 3.0);
     const withMaxSurge = computePrice(ECO_RULE, 8, 15, 1.4);
-    expect(withOverSurge.transportTTCCents).toBe(withMaxSurge.transportTTCCents);
+    assert.equal(withOverSurge.transportTTCCents, withMaxSurge.transportTTCCents);
   });
 
   it("protège le plancher chauffeur en réduisant la commission puis en relevant si besoin", () => {
@@ -47,8 +48,8 @@ describe("computePrice – Kours", () => {
       driverMinNetPerKmCents: 150,
     };
     const res = computePrice(highFloorRule, 5, 10, 1);
-    expect(res.driverNetEarningsCents).toBeGreaterThanOrEqual(1200);
-    expect(res.clientTotalTTCCents).toBe(
+    assert.ok(res.driverNetEarningsCents >= 1200);
+    assert.equal(res.clientTotalTTCCents,
       res.driverNetEarningsCents + res.platformTotalTTCCents,
     );
   });

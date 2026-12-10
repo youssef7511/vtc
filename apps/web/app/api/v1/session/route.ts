@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { consumeLimit, cookieName, db, handleError, nonceHash, reply, requestJson, requestToken, requireAccount, RequestError } from "@/lib/tn/http";
+import { checkInvite, cookieName, db, handleError, limitSessionAttempts, nonceHash, reply, requestJson, requestToken, requireAccount, RequestError } from "@/lib/tn/http";
 import { checkPassword, hashPassword, passwordMin } from "@/lib/tn/password";
 import { vehicleClasses } from "@/lib/tn/model";
 import { publishLiveUpdates } from "@/lib/tn/live";
@@ -46,11 +46,11 @@ export async function POST(request: NextRequest) {
       return response;
     }
 
-    await consumeLimit(nonceHash(data.email), 12, 15);
+    await limitSessionAttempts(request, data.email);
     let account;
     if (data.action === "register") {
       const expected = process.env.KOURS_INVITE_CODE;
-      if ((expected && data.invite !== expected) || (!expected && process.env.NODE_ENV === "production")) {
+      if ((expected && !checkInvite(data.invite, expected)) || (!expected && process.env.NODE_ENV === "production")) {
         throw new RequestError(403, "Un code d’invitation valide est requis.");
       }
       if (data.role === "DRIVER" && (!data.permitRef || !data.vehicle || !data.plate)) {
@@ -67,13 +67,14 @@ export async function POST(request: NextRequest) {
         },
       });
     } else {
-      account = await db.vtcAccount.findUnique({ where: { email: data.email } });
+      account = await db.vtcAccount.findUnique({ where: { email: data.email }, include: { operator: { select: { enabled: true } } } });
       if (!(await checkPassword(data.password, account?.passwordHash)) || !account || account.disabledAt) {
         throw new RequestError(401, "Identifiants invalides.");
       }
       if (data.role && account.role !== data.role) {
         throw new RequestError(403, "Connectez-vous depuis l’espace associé à votre compte.");
       }
+      if (account.role === "OPERATOR" && !account.operator?.enabled) throw new RequestError(403, "L’accès de cet exploitant est désactivé.");
     }
     const token = randomBytes(32).toString("base64url");
     const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000);

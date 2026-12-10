@@ -17,6 +17,25 @@ type Subscription = { redis: Redis; ready: Promise<void>; listeners: Map<LiveTar
 const state = globalThis as typeof globalThis & { koursLivePublisher?: Redis; koursLiveSubscription?: Subscription };
 const channel = process.env.KOURS_LIVE_CHANNEL || "kours:fr:vtc:live";
 
+const liveCounts = new Map<string, number>();
+let liveTotal = 0;
+
+export function reserveLiveSlot(accountId: string): (() => void) | null {
+  const count = liveCounts.get(accountId) ?? 0;
+  if (count >= 6 || liveTotal >= 512) return null;
+  liveCounts.set(accountId, count + 1);
+  liveTotal++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const current = liveCounts.get(accountId) ?? 1;
+    if (current === 1) liveCounts.delete(accountId);
+    else liveCounts.set(accountId, current - 1);
+    liveTotal--;
+  };
+}
+
 function connectRedis(url: string) {
   const redis = new Redis(url, { connectTimeout: 1500, commandTimeout: 1000, maxRetriesPerRequest: 1 });
   redis.on("error", () => {});

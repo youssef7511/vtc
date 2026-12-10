@@ -1,10 +1,7 @@
-import { NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import { jwtVerify, SignJWT } from "jose";
 import { UserRole } from "@prisma/client";
-
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET ?? "kours_dev_secret_change_in_production_32chars",
-);
+import { db } from "./tn/http";
 
 export interface SessionPayload {
   userId: string;
@@ -12,31 +9,54 @@ export interface SessionPayload {
   driverId?: string | null;
 }
 
+function signingKey() {
+  const value = process.env.JWT_SECRET;
+  if (!value || Buffer.byteLength(value) < 32 || /change.?me|kours_dev_|change_in_production/i.test(value)) {
+    throw new AuthError("AUTH_NOT_CONFIGURED", 503);
+  }
+  return new TextEncoder().encode(value);
+}
+
 export async function signAccessToken(payload: SessionPayload): Promise<string> {
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("15m")
-    .sign(JWT_SECRET);
+    .sign(signingKey());
 }
 
 export async function verifyAccessToken(token: string): Promise<SessionPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
+    const { payload } = await jwtVerify(token, signingKey(), { algorithms: ["HS256"], requiredClaims: ["exp", "userId", "role"] });
+    if (typeof payload.userId !== "string" || !payload.userId || payload.userId.length > 128 ||
+        !Object.values(UserRole).some((role) => role === payload.role)) return null;
     return {
-      userId: String(payload.userId),
+      userId: payload.userId,
       role: payload.role as UserRole,
-      driverId: payload.driverId ? String(payload.driverId) : null,
+      driverId: typeof payload.driverId === "string" ? payload.driverId : null,
     };
   } catch {
     return null;
   }
 }
 
+export async function verifiedLegacyAccount(token: string): Promise<SessionPayload | null> {
+  if (token.length > 4096) return null;
+  const claims = await verifyAccessToken(token);
+  if (!claims) return null;
+  const user = await db.user.findUnique({
+    where: { id: claims.userId },
+    select: { id: true, isActive: true, role: true, driverProfile: { select: { id: true } } },
+  });
+  if (!user?.isActive || user.role !== claims.role) return null;
+  return { userId: user.id, role: user.role, driverId: user.driverProfile?.id ?? null };
+}
+
 export async function requireAuth(
   req: NextRequest,
   allowedRoles?: UserRole[],
 ): Promise<SessionPayload> {
+  if (process.env.KOURS_ENABLE_LEGACY_FRANCE !== "1") throw new AuthError("NOT_FOUND", 404);
   const token =
     req.cookies.get("kours_access_token")?.value ??
     req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
@@ -45,7 +65,7 @@ export async function requireAuth(
     throw new AuthError("UNAUTHENTICATED", 401);
   }
 
-  const session = await verifyAccessToken(token);
+  const session = await verifiedLegacyAccount(token);
   if (!session) {
     throw new AuthError("INVALID_TOKEN", 401);
   }
